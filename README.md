@@ -1,4 +1,55 @@
-# Canvas de Diseño: Revisor de Tesis con Agentes (AgentCamp)
+# Revisor de Tesis con Agentes
+
+## Instalación y ejecución local
+
+Requisitos: Python 3.10 o posterior, Ollama instalado y conexión a Internet para las
+consultas bibliográficas externas.
+
+1. Descarga el modelo local y asegúrate de que Ollama esté activo:
+
+   ```powershell
+   ollama pull qwen3:1.7b
+   ```
+
+2. Crea y activa un entorno virtual, instala las dependencias y crea tu archivo `.env`:
+
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   python -m pip install --upgrade pip
+   pip install -r requirements.txt
+   Copy-Item .env.example .env
+   ```
+
+   En Linux/macOS, activa el entorno con `source .venv/bin/activate` y copia la plantilla con
+   `cp .env.example .env`.
+
+3. Configura `OLLAMA_BASE_URL` y `OLLAMA_MODEL` en `.env`; por defecto usan
+   `http://localhost:11434` y `qwen3:1.7b`. `OPENALEX_API_KEY` es opcional.
+
+   Para habilitar **Conectar con Mendeley**, registra una aplicación OAuth en Mendeley y
+   configura `MENDELEY_CLIENT_ID`, `MENDELEY_CLIENT_SECRET` y `MENDELEY_REDIRECT_URI`
+   en `.env`. Registra exactamente la URI de callback de la plantilla en la aplicación.
+   Si no configuras OAuth, puedes seguir adjuntando un archivo `.bib`.
+
+   Con la configuración predeterminada, la tesis se procesa con Ollama en tu equipo y no
+   se envía a un proveedor de modelos en la nube. Las búsquedas bibliográficas sí consultan
+   OpenAlex y Crossref usando títulos o DOI. Si vinculas Mendeley, la aplicación también
+   consulta sus documentos; aunque el permiso OAuth solicitado es `all`, solo realiza
+   lecturas. El token se mantiene en memoria del servidor y no se persiste.
+
+4. Inicia el servidor desde la raíz del proyecto:
+
+   ```powershell
+   uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+   ```
+
+   Abre `http://localhost:8000` para la interfaz o `http://localhost:8000/docs` para la API.
+   Los documentos y los informes no se guardan en el servidor.
+
+5. Ejecuta las pruebas con `python -m unittest discover -s tests`.
+
+## Canvas de Diseño (AgentCamp)
 
 ---
 
@@ -10,7 +61,7 @@ Revisar un borrador o plan de tesis exige auditar simultáneamente dos dimension
 2. **Coherencia metodológica:** Comprobar que exista alineación lógica y conceptual entre el Problema General (`PG`), Objetivo General (`OG`), Hipótesis General (`HG`), Objetivos Específicos (`OE`), Hipótesis Específicas (`HE`), Variables (`VI`, `VD`) y Dimensiones (`VD.D`) dentro de la Matriz de Consistencia.
 
 ### Solución y Filosofía de Diseño
-Un **sistema híbrido de auditoría académica** ejecutado 100% de forma local en Google Colab (GPU T4) mediante **Ollama (Qwen3-4B)** y **LlamaIndex**. El sistema opera bajo tres principios de ingeniería agéntica:
+La aplicación traslada a una web el notebook de un **sistema híbrido de auditoría académica**, basado en **Ollama local**, **LlamaIndex** y **MarkItDown**. Opera bajo tres principios de ingeniería agéntica:
 * **Separación Determinista vs. Agéntica:** *"Todo lo que se puede verificar con código, lo hace el código"*. El modelo de lenguaje (LLM) no calcula fechas ni valida DOIs; se reserva para extracción semántica, razonamiento exploratorio sobre coherencia y redacción pedagógica.
 * **Auditoría con Evidencia (Cero Reescritura):** El sistema nunca modifica ni reescribe la tesis del estudiante; diagnostica problemas respaldados por pruebas verificables en APIs científicas o análisis léxico.
 * **Seguridad y Control de Calidad:** Incorpora los hábitos de agentes responsables (mínimo privilegio, límites de ejecución, trazabilidad completa, verificación cruzada y defensa contra *prompt injection*).
@@ -24,13 +75,13 @@ El sistema no utiliza un único "mega-agente" para todo, sino que divide el prob
 ```mermaid
 flowchart TD
     subgraph C0["Capa 0: Infraestructura Local y Conectores (Fase 2)"]
-        LLM1["Ollama :11434<br/>Qwen3-4B Instruct / JSON<br/>(thinking=False)"]
-        LLM2["Ollama :11435<br/>Qwen3-4B Thinking<br/>(thinking=True)"]
-        EXT["Fuentes Externas y Locales<br/>OpenAlex API · Crossref API · Mendeley MCP / .bib"]
+        LLM1["Ollama local<br/>qwen3:1.7b<br/>chat / JSON"]
+        LLM2["Ollama local<br/>qwen3:1.7b<br/>FunctionAgent"]
+        EXT["Fuentes Externas y Locales<br/>OpenAlex API · Crossref API · archivo .bib"]
     end
 
-    subgraph C1["Capa 1: Módulo de Citas — Workflow Determinista (Fase 3)"]
-        W1["1. Segmentación y Regex<br/>(Cuerpo, Citas en texto, Año, DOI)"]
+    subgraph C1["Capa 1: Ingesta y Módulo de Citas"]
+        W1["1. MarkItDown<br/>(PDF / DOCX → Markdown)"]
         W2["2. Extractor Semántico<br/>(llm_json extrae título, autores, fuente)"]
         W3["3. Validación Multi-fuente<br/>(APA 7 + OpenAlex + Crossref + Biblioteca)"]
         W4["4. Clasificador por Reglas<br/>(✓ correcta, ⚠ APA, ⚠ datos, ✗ inexistente)"]
@@ -66,9 +117,7 @@ flowchart TD
 ```
 
 ### ¿Cómo conviven los componentes en ejecución?
-1. **Convivencia de Modelos (Doble Instancia Ollama):** Para optimizar latencia y precisión en una GPU T4, conviven dos servidores locales del modelo **Qwen3-4B** ($Q4\_K\_M$):
-   * `llm` / `llm_json` (`thinking=False`, temperatura $0.1$) atiende tareas rápidas y estructuradas (extraer campos JSON de referencias y redactar el resumen final).
-   * `llm_think` (`thinking=True`, temperatura $0.1$) impulsa al agente metodológico, permitiéndole razonar paso a paso antes de decidir qué herramienta invocar.
+1. **Perfiles de Ollama:** `llm`, `llm_json` y `llm_think` usan el mismo modelo local `qwen3:1.7b`, con perfiles de generación normal, JSON y razonamiento.
 2. **Convivencia Workflow + Agente:** El orquestador principal (`revisar_tesis`) ejecuta primero el **Workflow de citas** (pasos fijos y predecibles) y luego cede el control al **Agente de matriz** (exploración adaptativa).
 3. **Convivencia Agente + Código Supervisor:** El agente autónomo nunca opera sin red de seguridad:
    * Un **supervisor de cobertura** inspecciona qué elementos auditó realmente el agente (`REVISADOS`) y dispara una segunda pasada dirigida si quedó algún objetivo, hipótesis o dimensión sin revisar.
@@ -81,11 +130,11 @@ flowchart TD
 
 | Componente | Tipo de Arquitectura | Motor / Modelo | ¿De qué se encarga? | Justificación de Diseño |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Revisor de Citas y Referencias** (`revisar_citas`) | **Workflow Determinista Híbrido** (orquestado por código Python) | Código + Regex + `llm_json` (`Qwen3-4B`) | Separa cuerpo y referencias, extrae citas `(Autor, Año)`, parsea referencias, valida formato APA 7 y contrasta existencia y metadatos contra OpenAlex, Crossref y Mendeley/BibTeX. | Los pasos son fijos y conocidos. Usar regex para años y DOIs evita que el LLM "corrija" silenciosamente errores del estudiante (ej. cambiar `Devlin, 2015` a `2019`). |
-| **2. Agente de Coherencia Metodológica** (`agente_matriz`) | **Agente Autónomo** (`FunctionAgent` de LlamaIndex) | `llm_think` (`Qwen3-4B` con razonamiento) | Inspecciona la Matriz de Consistencia, decide qué elementos y parejas comparar, evalúa si las desconexiones léxicas son errores reales de diseño y registra hallazgos con evidencia. | No tiene pasos fijos: depende de cuántos `OE`, `HE` y dimensiones tenga la tesis, y requiere criterio semántico para ignorar diferencias menores de redacción. |
+| **1. Revisor de Citas y Referencias** (`revisar_citas`) | **Workflow Determinista Híbrido** (orquestado por código Python) | Código + Regex + `llm_json` (`qwen3:1.7b`) | Separa cuerpo y referencias, extrae citas `(Autor, Año)`, parsea referencias, valida formato APA 7 y contrasta existencia y metadatos contra OpenAlex, Crossref y `.bib`. | Los pasos son fijos y conocidos. Usar regex para años y DOIs evita que el LLM "corrija" silenciosamente errores del estudiante (ej. cambiar `Devlin, 2015` a `2019`). |
+| **2. Agente de Coherencia Metodológica** (`agente_matriz`) | **Agente Autónomo** (`FunctionAgent` de LlamaIndex) | `qwen3:1.7b` local | Inspecciona la Matriz de Consistencia, decide qué elementos y parejas comparar, evalúa si las desconexiones léxicas son errores reales de diseño y registra hallazgos con evidencia. | No tiene pasos fijos: depende de cuántos `OE`, `HE` y dimensiones tenga la tesis, y requiere criterio semántico para ignorar diferencias menores de redacción. |
 | **3. Auditor de Línea Base** (`revision_solo_codigo`) | **Algoritmo Determinista** (sin LLM) | Python puro | Aplica reglas fijas de términos huérfanos y umbral de solapamiento ($< 30\%$) sobre toda la matriz en milisegundos ($\approx 0.002\text{ s}$). | Sirve como *benchmark* experimental (Parte 9 de AgentCamp) y como segunda línea de defensa frente a omisiones o ataques de *prompt injection*. |
-| **4. Redactor Verificado** (`resumen_verificado`) | **Generador Aumentado con Guardrail Determinista** | `llm` (`Qwen3-4B`) + validación Python | Redacta un párrafo empático en español explicando al estudiante qué corregir y por qué, verificando por código que todos los IDs problemáticos aparezcan mencionados. | Mitiga el riesgo de que un modelo pequeño olvide reportar algún error encontrado en las tablas previas. |
-| **5. Orquestador y Control de Seguridad** (`revisar_tesis`) | **Controlador Central + Guardrails** | Python `asyncio` + `assert` | Coordina las 3 fases, aplica límites de tiempo ($300\text{ s}$) e iteraciones ($25$), audita permisos de herramientas, registra la traza JSON y bloquea filtración de API keys. | Implementa los 6 hábitos de construcción de agentes responsables vistos en el bootcamp. |
+| **4. Redactor Verificado** (`resumen_verificado`) | **Generador Aumentado con Guardrail Determinista** | `qwen3:1.7b` local + validación Python | Redacta un párrafo empático en español explicando al estudiante qué corregir y por qué, verificando por código que todos los IDs problemáticos aparezcan mencionados. | Mitiga el riesgo de que el modelo omita errores encontrados en las tablas previas. |
+| **5. Orquestador y Control de Seguridad** (`revisar_tesis`) | **Controlador Central + Guardrails** | Python `asyncio` + `assert` | Coordina las fases, aplica límites de tiempo (120 s) e iteraciones (25), audita permisos de herramientas, registra la traza JSON y bloquea filtración de API keys. | Implementa los hábitos de construcción de agentes responsables vistos en el bootcamp. |
 
 ---
 
@@ -97,7 +146,7 @@ El sistema separa las herramientas según su módulo y restringe estrictamente s
 | :--- | :--- | :--- | :--- | :--- |
 | **Citas** | `buscar_openalex(titulo)` | Lectura | API pública (OpenAlex) | Busca hasta 3 obras candidatas y calcula similitud textual ($\ge 0.9$ confirma existencia). |
 | **Citas** | `verificar_doi(doi)` | Lectura | API pública (Crossref) | Valida si un DOI existe oficialmente y recupera año, revista y autores. |
-| **Citas** | `buscar_en_biblioteca(titulo)` / MCP | Lectura | Archivo local (`biblioteca.bib`) o Mendeley MCP | Comprueba si el estudiante tiene guardada la fuente en su gestor (filtrando herramientas de escritura si usa MCP). |
+| **Citas** | `buscar_en_biblioteca(titulo)` | Lectura | Archivo `.bib` local | Comprueba si el estudiante tiene guardada la fuente en su gestor. |
 | **Matriz** | `ver_matriz()` | Lectura | Memoria RAM | Devuelve el diccionario estructurado de elementos (`PG`, `OG`, `HG`, `OEk`, `HEk`, `VI`, `VD`, `VD.Dn`). |
 | **Matriz** | `terminos_huerfanos(id_elemento)` | Lectura | Memoria RAM | Detecta raíces léxicas de un `OE`/`HE` ausentes en variables/dimensiones, o dimensiones sin `OE`/`HE`. |
 | **Matriz** | `comparar(id_a, id_b)` | Lectura | Memoria RAM | Calcula términos compartidos, únicos y porcentaje de solapamiento entre dos elementos. |
@@ -111,7 +160,7 @@ El sistema separa las herramientas según su módulo y restringe estrictamente s
 * **Detección de referencias inventadas o inexistentes:** Identifica obras sin respaldo ni DOI válido (ej. `quispe2024` con DOI falso `10.99999/...` y `thompson2022` inexistente en OpenAlex).
 * **Detección de discrepancias de metadatos:** Contrasta años entre tesis, OpenAlex y biblioteca personal (ej. detecta que `devlin2015` figura como 2015 en la tesis cuando BERT es de 2018/2019), tolerando diferencias de $\pm 1$ año por *preprints* o ediciones múltiples (`russell2021`).
 * **Validación de estilo APA 7:** Señala ausencia de paréntesis en años, uso incorrecto de punto y coma entre autores, nombres completos en lugar de iniciales y falta de cursivas.
-* **Cruce bidireccional Texto $\leftrightarrow$ Referencias:** Detecta citas en el cuerpo que faltan en la bibliografía (ej. `(Lewis et al., 2020)`, avisando incluso que sí está guardada en Mendeley) y referencias listadas que nunca fueron citadas.
+* **Cruce bidireccional Texto $\leftrightarrow$ Referencias:** Detecta citas en el cuerpo que faltan en la bibliografía (ej. `(Lewis et al., 2020)`, avisando incluso si está guardada en el `.bib`) y referencias listadas que nunca fueron citadas.
 * **Evaluación contra `gold.json`:** $8/8$ referencias clasificadas correctamente ($100\%$ de precisión), $1/1$ cita huérfana detectada sin falsas alarmas y $3/3$ estados de biblioteca validados.
 
 ### B. Diagnóstico Metodológico de la Matriz de Consistencia

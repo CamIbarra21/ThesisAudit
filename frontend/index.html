@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revisor de Tesis con Agentes · Auditoría Académica</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,600;6..72,700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            lapis: {
+              navy: '#081849',
+              blue: '#213885',
+              purple: '#5F3475',
+              plum: '#893172',
+              cream: '#ECDFD2',
+              gray: '#CCCACC',
+              paper: '#F8F5F1',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Newsreader', 'serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F8F5F1;
+      color: #081849;
+    }
+    .glass-card {
+      background: #FFFFFF;
+      border: 1px solid #CCCACC;
+    }
+    .tab-active {
+      border-bottom: 3px solid #213885;
+      color: #081849;
+      font-weight: 600;
+    }
+    .tab-inactive {
+      border-bottom: 3px solid transparent;
+      color: #5A6275;
+    }
+    .tab-inactive:hover {
+      color: #213885;
+    }
+    @keyframes pulseBorder {
+      0%, 100% { border-color: #5F3475; }
+      50% { border-color: #893172; }
+    }
+    .agent-pulse {
+      animation: pulseBorder 2.2s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Barra Superior Institucional (Lapis Navy) -->
+  <header class="bg-lapis-navy text-white border-b border-lapis-blue/40 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-lapis-blue to-lapis-purple flex items-center justify-center border border-white/20 shadow-sm">
+          <svg class="w-5 h-5 text-lapis-cream" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <div>
+          <span class="font-serif text-lg sm:text-xl tracking-tight text-white">ThesisAudit AI</span>
+          <span class="hidden md:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-lapis-purple/60 text-lapis-cream border border-white/15">
+            Workflow + FunctionAgent
+          </span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <!-- Botón OAuth2: Conectar con Mendeley -->
+        <button type="button" id="btnMendeley" onclick="conectarMendeley()"
+          class="text-xs sm:text-sm font-medium bg-lapis-plum hover:bg-lapis-purple text-white px-3.5 py-1.5 rounded-lg border border-white/20 shadow-sm transition flex items-center gap-2">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+          <span id="textoBtnMendeley">Conectar con Mendeley</span>
+        </button>
+
+        <button type="button" onclick="toggleArquitecturaModal()"
+          class="hidden sm:flex text-xs sm:text-sm text-lapis-cream/90 hover:text-white px-3 py-1.5 rounded-lg border border-white/15 hover:bg-white/10 transition items-center gap-1.5">
+          <span>Arquitectura</span>
+        </button>
+
+        <button type="button" onclick="cargarDemoInteractiva()"
+          class="text-xs sm:text-sm font-medium bg-lapis-cream text-lapis-navy hover:bg-white px-3.5 py-1.5 rounded-lg shadow-sm transition">
+          Ver Demo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Banner de Notificación Inline -->
+  <div id="bannerNotificacion" class="hidden max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 mt-4">
+    <div id="bannerCaja" class="p-3.5 rounded-xl border text-sm flex items-center justify-between">
+      <span id="bannerTexto"></span>
+      <button onclick="cerrarBanner()" class="text-xs font-semibold underline ml-4">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- Contenedor Principal -->
+  <main class="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    <!-- SECCIÓN 1: Panel de Carga + Mapa Visual de Agentes -->
+    <section class="grid lg:grid-cols-12 gap-6 items-stretch">
+
+      <!-- Columna Izquierda (7 cols): Subida de Documento -->
+      <div class="lg:col-span-7 glass-card rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col justify-between">
+        <div>
+          <div class="mb-6">
+            <span class="text-xs font-mono uppercase tracking-wider text-lapis-purple font-semibold">Documento a Auditar</span>
+            <h1 class="font-serif text-2xl sm:text-3xl text-lapis-navy mt-1">Sube tu avance o plan de tesis</h1>
+            <p class="text-sm text-slate-600 mt-1.5 leading-relaxed">
+              Analizamos citas APA 7, verificamos la existencia real de tus referencias en <strong>OpenAlex</strong> y <strong>Crossref</strong>, y auditamos la coherencia de tu <strong>Matriz de Consistencia</strong> sin reescribir tu autoría.
+            </p>
+          </div>
+
+          <form id="formAuditoria" class="space-y-5">
+            <!-- Dropzone Principal -->
+            <div id="dropZone"
+              class="relative rounded-xl border-2 border-dashed border-lapis-blue/40 bg-lapis-cream/35 hover:bg-lapis-cream/60 transition p-8 text-center cursor-pointer">
+              <input type="file" id="tesisFile" accept=".pdf,.docx,.md,.txt" required
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onchange="actualizarNombreArchivo()" />
+              <div class="w-12 h-12 rounded-full bg-lapis-blue/10 text-lapis-blue mx-auto flex items-center justify-center mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+              </div>
+              <p id="nombreArchivoTesis" class="text-sm sm:text-base font-semibold text-lapis-navy">
+                Arrastra tu tesis aquí o haz clic para seleccionar
+              </p>
+              <p class="text-xs text-slate-500 mt-1.5">
+                Formatos soportados: <span class="font-mono font-medium text-lapis-blue">.PDF</span>, <span class="font-mono font-medium text-lapis-blue">.DOCX</span>, <span class="font-mono font-medium text-lapis-blue">.MD</span> o <span class="font-mono font-medium text-lapis-blue">.TXT</span>
+              </p>
+            </div>
+
+            <!-- Estado de Biblioteca (Mendeley OAuth o .bib de respaldo) -->
+            <div id="cajaBiblioteca" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-lapis-gray/80">
+              <div class="text-xs">
+                <span id="tituloBiblioteca" class="font-semibold text-lapis-navy block">
+                  Gestor Bibliográfico: Mendeley o archivo .bib (Opcional)
+                </span>
+                <span id="descBiblioteca" class="text-slate-500">
+                  Usa el botón superior <strong>"Conectar con Mendeley"</strong> para vincular tu cuenta directa, o adjunta un archivo <code>.bib</code>.
+                </span>
+              </div>
+              <label id="labelBibFile" class="shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-lapis-gray text-xs font-medium text-lapis-navy hover:bg-lapis-cream/40 cursor-pointer transition">
+                <span id="nombreArchivoBib">Adjuntar .bib</span>
+                <input type="file" id="bibFile" accept=".bib" class="hidden" onchange="actualizarNombreBib()" />
+              </label>
+            </div>
+
+            <button type="submit" id="btnAnalizar"
+              class="w-full bg-lapis-blue hover:bg-lapis-navy text-white font-semibold py-3.5 px-6 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+              <span>Iniciar Auditoría con Workflow y Agentes</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
+            </button>
+          </form>
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-lapis-gray/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span>🔒 Auditoría de solo lectura (nunca altera tu texto)</span>
+          <span class="font-mono text-lapis-purple">Motor: Ollama local (qwen3:1.7b) + LlamaIndex + Mendeley OAuth2</span>
+        </div>
+      </div>
+
+      <!-- Columna Derecha (5 cols): Mapa Visual de Cómo Trabajan los Agentes -->
+      <div class="lg:col-span-5 glass-card rounded-2xl p-6 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-lapis-gray/60 pb-3">
+          <div>
+            <span class="text-xs font-mono uppercase tracking-wider text-lapis-blue font-semibold">Transparencia IA</span>
+            <h2 class="font-serif text-xl text-lapis-navy">¿Cómo trabajan nuestros agentes?</h2>
+          </div>
+          <span id="badgeEstadoPipeline" class="text-xs font-mono px-2.5 py-1 rounded-full bg-lapis-cream text-lapis-navy border border-lapis-gray">
+            En espera
+          </span>
+        </div>
+
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Aplicamos el principio <strong class="text-lapis-navy">"todo lo verificable por código lo hace el código"</strong>: combinamos un <span class="text-lapis-blue font-semibold">Workflow Determinista</span> para citas con un <span class="text-lapis-purple font-semibold">Agente Autónomo</span> para coherencia metodológica.
+        </p>
+
+        <!-- Pipeline Paso a Paso -->
+        <div class="space-y-3 pt-1">
+          <!-- Nodo 1 -->
+          <div id="stepNode1" class="p-3.5 rounded-xl border border-lapis-gray bg-white transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-md bg-lapis-navy text-white text-xs font-mono flex items-center justify-center">1</span>
+                <span class="text-sm font-semibold text-lapis-navy">Ingesta con MarkItDown</span>
+              </div>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">Librería Determinista</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1.5 pl-8">
+              Convierte <code>.pdf</code> y <code>.docx</code> a Markdown estándar preservando encabezados, cursivas APA 7 y tablas sin alterar los datos del autor.
+            </p>
+          </div>
+
+          <!-- Nodo 2 -->
+          <div id="stepNode2" class="p-3.5 rounded-xl border border-lapis-gray bg-white transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-md bg-lapis-blue text-white text-xs font-mono flex items-center justify-center">2</span>
+                <span class="text-sm font-semibold text-lapis-blue">Workflow de Citas</span>
+              </div>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-lapis-blue/10 text-lapis-blue">Determinista + Ollama JSON</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1.5 pl-8">
+              Valida reglas APA 7 con regex y consulta <strong>OpenAlex</strong>, <strong>Crossref (DOI)</strong> y tu biblioteca <strong>Mendeley / .bib</strong> para detectar referencias inventadas.
+            </p>
+          </div>
+
+          <!-- Nodo 3 -->
+          <div id="stepNode3" class="p-3.5 rounded-xl border border-lapis-gray bg-white transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-md bg-lapis-purple text-white text-xs font-mono flex items-center justify-center">3</span>
+                <span class="text-sm font-semibold text-lapis-purple">Agente Metodológico</span>
+              </div>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-lapis-purple/10 text-lapis-purple">FunctionAgent (Ollama)</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1.5 pl-8">
+              Razona autónomamente usando 4 herramientas (<code class="text-[11px]">ver_matriz</code>, <code class="text-[11px]">terminos_huerfanos</code>, <code class="text-[11px]">comparar</code>, <code class="text-[11px]">registrar_hallazgo</code>) + supervisor de cobertura.
+            </p>
+          </div>
+
+          <!-- Nodo 4 -->
+          <div id="stepNode4" class="p-3.5 rounded-xl border border-lapis-gray bg-white transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-md bg-lapis-plum text-white text-xs font-mono flex items-center justify-center">4</span>
+                <span class="text-sm font-semibold text-lapis-plum">Guardrails & Síntesis</span>
+              </div>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-lapis-plum/10 text-lapis-plum">Verificación Post-LLM</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1.5 pl-8">
+              Cruza hallazgos contra una línea base en código, audita mínimo privilegio y verifica que el resumen no omita ningún error.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 2: Barra de Progreso en Ejecución -->
+    <section id="panelProgreso" class="hidden glass-card rounded-2xl p-8 text-center space-y-4">
+      <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-lapis-purple/10 text-lapis-purple">
+        <svg class="w-6 h-6 animate-spin" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+        </svg>
+      </div>
+      <div>
+        <h3 id="tituloProgreso" class="font-serif text-xl text-lapis-navy">Ejecutando auditoría académica...</h3>
+        <p id="subtituloProgreso" class="text-sm text-slate-500 mt-1">
+          El Workflow está verificando DOIs y títulos en OpenAlex/Crossref; luego el FunctionAgent auditará la Matriz de Consistencia.
+        </p>
+      </div>
+      <div class="max-w-md mx-auto bg-slate-200 rounded-full h-2 overflow-hidden">
+        <div id="barraProgreso" class="bg-gradient-to-r from-lapis-blue via-lapis-purple to-lapis-plum h-full w-1/3 transition-all duration-700"></div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 3: Workspace de Resultados y Observaciones -->
+    <section id="workspaceResultados" class="hidden space-y-6">
+
+      <!-- Cabecera de Resultados + Exportación -->
+      <div class="glass-card rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-mono px-2.5 py-0.5 rounded-full bg-lapis-navy text-white">Auditoría Completada</span>
+            <span id="metaArchivo" class="text-xs font-mono text-slate-600"></span>
+          </div>
+          <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600 pt-1">
+            <span><strong>Biblioteca:</strong> <span id="metaBiblioteca"></span></span>
+            <span><strong>Tiempo total:</strong> <span id="metaTiempo"></span> s</span>
+            <span><strong>Cobertura Matriz:</strong> <span id="metaCobertura" class="font-semibold text-lapis-purple"></span></span>
+            <span><strong>Llamadas a Herramientas:</strong> <span id="metaTools" class="font-semibold text-lapis-blue"></span></span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button onclick="descargarInformeMd()"
+            class="px-3.5 py-2 rounded-lg bg-lapis-navy hover:bg-lapis-blue text-white text-xs font-semibold transition flex items-center gap-1.5">
+            <span>Descargar informe.md</span>
+          </button>
+          <button onclick="descargarTrazaJson()"
+            class="px-3.5 py-2 rounded-lg bg-lapis-cream/70 hover:bg-lapis-cream text-lapis-navy border border-lapis-gray text-xs font-semibold transition">
+            Descargar traza.json
+          </button>
+        </div>
+      </div>
+
+      <!-- Tarjetas KPI -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        <div class="glass-card rounded-xl p-4">
+          <span class="text-xs text-slate-500 block">Referencias Analizadas</span>
+          <span id="kpiTotalRefs" class="text-2xl font-bold text-lapis-navy mt-1 block">0</span>
+        </div>
+        <div class="glass-card rounded-xl p-4 border-l-4 border-l-lapis-blue">
+          <span class="text-xs text-lapis-blue font-medium block">Verificadas OK</span>
+          <span id="kpiCorrectas" class="text-2xl font-bold text-lapis-blue mt-1 block">0</span>
+        </div>
+        <div class="glass-card rounded-xl p-4 border-l-4 border-l-lapis-purple">
+          <span class="text-xs text-lapis-purple font-medium block">Error APA / Datos</span>
+          <span id="kpiErroresApa" class="text-2xl font-bold text-lapis-purple mt-1 block">0</span>
+        </div>
+        <div class="glass-card rounded-xl p-4 border-l-4 border-l-lapis-plum">
+          <span class="text-xs text-lapis-plum font-medium block">Inexistentes / DOI</span>
+          <span id="kpiInexistentes" class="text-2xl font-bold text-lapis-plum mt-1 block">0</span>
+        </div>
+        <div class="glass-card rounded-xl p-4 border-l-4 border-l-amber-600">
+          <span class="text-xs text-amber-800 font-medium block">Citas Huérfanas</span>
+          <span id="kpiCitasTexto" class="text-2xl font-bold text-amber-700 mt-1 block">0</span>
+        </div>
+        <div class="glass-card rounded-xl p-4 border-l-4 border-l-lapis-navy">
+          <span class="text-xs text-lapis-navy font-medium block">Fallos en Matriz</span>
+          <span id="kpiMatriz" class="text-2xl font-bold text-lapis-navy mt-1 block">0</span>
+        </div>
+      </div>
+
+      <!-- Diagnóstico y Recomendaciones del Asesor IA (Warm Cream Card) -->
+      <div class="rounded-2xl bg-lapis-cream/65 border border-lapis-gray p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-lapis-purple"></span>
+            <h2 class="font-serif text-xl text-lapis-navy">Síntesis y Recomendaciones del Asesor IA</h2>
+          </div>
+          <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-white/80 text-lapis-navy border border-lapis-gray">
+            Guardrail Post-LLM Verificado
+          </span>
+        </div>
+        <p id="textoResumenIa" class="text-sm sm:text-base text-lapis-navy/90 leading-relaxed whitespace-pre-line"></p>
+      </div>
+
+      <!-- Navegación por Pestañas del Workspace -->
+      <div class="glass-card rounded-2xl overflow-hidden shadow-sm">
+        <div class="border-b border-lapis-gray bg-slate-50/80 px-4 sm:px-6 flex overflow-x-auto gap-6">
+          <button type="button" onclick="cambiarTab('tabReferencias')" id="btn-tabReferencias"
+            class="tab-active py-4 text-sm whitespace-nowrap transition flex items-center gap-2">
+            <span>1. Citas y Referencias</span>
+            <span id="badgeTabRefs" class="text-xs font-mono px-2 py-0.5 rounded-full bg-lapis-blue/10 text-lapis-blue">0</span>
+          </button>
+
+          <button type="button" onclick="cambiarTab('tabMatriz')" id="btn-tabMatriz"
+            class="tab-inactive py-4 text-sm whitespace-nowrap transition flex items-center gap-2">
+            <span>2. Matriz de Consistencia (Observaciones)</span>
+            <span id="badgeTabMatriz" class="text-xs font-mono px-2 py-0.5 rounded-full bg-lapis-purple/10 text-lapis-purple">0</span>
+          </button>
+
+          <button type="button" onclick="cambiarTab('tabAgentes')" id="btn-tabAgentes"
+            class="tab-inactive py-4 text-sm whitespace-nowrap transition flex items-center gap-2">
+            <span>3. Workflow y Traza de Agentes</span>
+            <span id="badgeTabTraza" class="text-xs font-mono px-2 py-0.5 rounded-full bg-lapis-navy/10 text-lapis-navy">0</span>
+          </button>
+        </div>
+
+        <!-- CONTENIDO TAB 1: Citas y Referencias -->
+        <div id="tabReferencias" class="p-6 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-2" id="filtrosReferencias">
+              <button onclick="filtrarReferencias('todas')" data-filtro="todas"
+                class="filtro-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-lapis-navy text-white">
+                Todas
+              </button>
+              <button onclick="filtrarReferencias('problemas')" data-filtro="problemas"
+                class="filtro-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-lapis-navy hover:bg-lapis-cream/60">
+                Solo con observaciones
+              </button>
+              <button onclick="filtrarReferencias('correcta')" data-filtro="correcta"
+                class="filtro-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-lapis-navy hover:bg-lapis-cream/60">
+                Correctas
+              </button>
+            </div>
+            <span class="text-xs text-slate-500">Contrastado con OpenAlex API, Crossref DOI y Mendeley / .bib</span>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border border-lapis-gray">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-lapis-navy text-white text-xs uppercase tracking-wider">
+                  <th class="py-3 px-4">ID</th>
+                  <th class="py-3 px-4">Estado</th>
+                  <th class="py-3 px-4">Biblioteca</th>
+                  <th class="py-3 px-4">Observación y Cambio Sugerido</th>
+                </tr>
+              </thead>
+              <tbody id="cuerpoTablaRefs" class="divide-y divide-lapis-gray/60 bg-white"></tbody>
+            </table>
+          </div>
+
+          <div class="pt-2">
+            <h3 class="font-serif text-lg text-lapis-navy mb-3">Cruce Bidireccional: Citas en el Cuerpo vs. Bibliografía</h3>
+            <div id="contenedorCitasTexto" class="grid sm:grid-cols-2 gap-3"></div>
+          </div>
+        </div>
+
+        <!-- CONTENIDO TAB 2: Matriz de Consistencia -->
+        <div id="tabMatriz" class="hidden p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-lapis-purple/5 border border-lapis-purple/20 rounded-xl p-4">
+            <div>
+              <h3 class="text-sm font-bold text-lapis-purple">Diagnóstico del Agente Metodológico (FunctionAgent)</h3>
+              <p class="text-xs text-slate-600 mt-0.5">
+                Cada hallazgo está respaldado por análisis de términos huérfanos y porcentaje de solapamiento entre PG, OG, HG, OE, HE, VI y VD.
+              </p>
+            </div>
+            <span id="badgeCoberturaTab" class="text-xs font-mono font-semibold px-3 py-1 rounded-lg bg-lapis-purple text-white shrink-0">
+              Cobertura: 6/6
+            </span>
+          </div>
+
+          <div id="contenedorMatrizHallazgos" class="space-y-4"></div>
+        </div>
+
+        <!-- CONTENIDO TAB 3: Workflow y Traza de los Agentes -->
+        <div id="tabAgentes" class="hidden p-6 space-y-6">
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-xl border border-lapis-blue/30 bg-lapis-blue/5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-mono font-bold uppercase text-lapis-blue">Módulo A · Workflow Determinista</span>
+                <span id="tiempoWorkflowBadge" class="text-xs font-mono text-lapis-blue font-semibold">0.0 s</span>
+              </div>
+              <p class="text-xs text-slate-700 leading-relaxed">
+                Secuencia fija controlada por código Python: extrae citas con regex, estructura campos con <code>llm_json</code>, valida reglas APA 7 y consulta OpenAlex/Crossref sin permitir que el modelo altere fechas o invente DOIs.
+              </p>
+            </div>
+
+            <div class="p-4 rounded-xl border border-lapis-purple/30 bg-lapis-purple/5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-mono font-bold uppercase text-lapis-purple">Módulo B · FunctionAgent Autónomo</span>
+                <span id="tiempoAgenteBadge" class="text-xs font-mono text-lapis-purple font-semibold">0.0 s</span>
+              </div>
+              <p class="text-xs text-slate-700 leading-relaxed">
+                Agente de razonamiento en LlamaIndex (Ollama local) que decide qué herramientas invocar según la estructura de la matriz, filtra ruido léxico y pasa por una segunda ronda automática si omitió algún elemento.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-serif text-lg text-lapis-navy">Secuencia Cronológica de Herramientas Ejecutadas</h3>
+              <span class="text-xs text-slate-500">Trazabilidad completa (<code>traza.json</code>)</span>
+            </div>
+            <div id="timelineTraza" class="space-y-2.5"></div>
+          </div>
+
+          <div class="rounded-xl bg-lapis-navy text-white p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h4 class="text-sm font-semibold text-lapis-cream">Controles de Seguridad y Mínimo Privilegio Activos</h4>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-lapis-blue text-white">Solo Lectura</span>
+            </div>
+            <div id="gridPermisos" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Explicativo de Arquitectura -->
+  <div id="modalArquitectura" class="hidden fixed inset-0 z-50 bg-lapis-navy/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-8 border border-lapis-gray shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-lapis-gray pb-3">
+        <h3 class="font-serif text-2xl text-lapis-navy">Arquitectura Híbrida: Workflow + Agente</h3>
+        <button onclick="toggleArquitecturaModal()" class="text-slate-400 hover:text-lapis-navy text-sm font-semibold">Cerrar</button>
+      </div>
+      <div class="space-y-3 text-sm text-slate-700 leading-relaxed">
+        <p>
+          <strong>1. Ingesta Estandarizada (MarkItDown):</strong> Convierte archivos <code>.pdf</code> y <code>.docx</code> a Markdown estándar preservando títulos, cursivas y tablas antes de auditar.
+        </p>
+        <p>
+          <strong>2. Workflow Determinista (Citas):</strong> Usa expresiones regulares y APIs académicas reales (OpenAlex y Crossref) para evitar que el modelo de lenguaje "corrija" silenciosamente errores del borrador.
+        </p>
+        <p>
+          <strong>3. FunctionAgent + Supervisor (Matriz):</strong> El agente explora la matriz con herramientas de solo lectura, registra hallazgos con evidencia y es auditado por un supervisor de cobertura y una línea base determinista.
+        </p>
+      </div>
+      <div class="pt-2 flex justify-end">
+        <button onclick="toggleArquitecturaModal()" class="px-4 py-2 rounded-lg bg-lapis-blue text-white text-xs font-semibold">
+          Entendido
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const sessionId = localStorage.getItem('session_id') || crypto.randomUUID();
+    localStorage.setItem('session_id', sessionId);
+
+    let estadoGlobal = {
+      resultado: null,
+      filtroActual: 'todas',
+      nombreArchivo: 'tesis_demo.md',
+      mendeleyVinculado: false
+    };
+
+    function marcarMendeleyComoVinculado() {
+      estadoGlobal.mendeleyVinculado = true;
+      const btn = document.getElementById('btnMendeley');
+      btn.classList.remove('bg-lapis-plum', 'hover:bg-lapis-purple');
+      btn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+      document.getElementById('textoBtnMendeley').textContent = 'Mendeley Conectado ✓';
+
+      const caja = document.getElementById('cajaBiblioteca');
+      caja.classList.remove('bg-slate-50');
+      caja.classList.add('bg-emerald-50/70', 'border-emerald-300');
+      document.getElementById('tituloBiblioteca').textContent = '✅ Cuenta de Mendeley vinculada automáticamente';
+      document.getElementById('descBiblioteca').textContent = 'Consultaremos tu biblioteca privada en vivo al analizar tu tesis (ya no necesitas subir .bib).';
+    }
+
+    function conectarMendeley() {
+      if (estadoGlobal.mendeleyVinculado) {
+        mostrarBanner('Tu cuenta de Mendeley ya está vinculada en esta sesión.', 'ok');
+        return;
+      }
+      const params = new URLSearchParams({ session_id: sessionId });
+      window.location.href = `/api/auth/mendeley/login?${params}`;
+    }
+
+    // Revisar parámetros de retorno OAuth2 al cargar la página
+    (async function inicializarEstadoMendeley() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mendeley_connected') === 'true') {
+        marcarMendeleyComoVinculado();
+        mostrarBanner('¡Cuenta de Mendeley conectada! Ahora sube tu tesis para cruzarla con tu biblioteca.', 'ok');
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+      if (params.get('mendeley_error') === 'not_configured') {
+        mostrarBanner('Falta agregar MENDELEY_CLIENT_ID y MENDELEY_CLIENT_SECRET en el archivo .env del servidor. Mientras tanto puedes subir un archivo .bib.', 'error');
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+      if (params.get('mendeley_error') === 'auth_failed') {
+        mostrarBanner('No se pudo completar el inicio de sesión con Mendeley. Intenta nuevamente o sube un archivo .bib.', 'error');
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+
+      try {
+        const query = new URLSearchParams({ session_id: sessionId });
+        const res = await fetch(`/api/auth/mendeley/status?${query}`);
+        if (!res.ok) throw new Error('No se pudo consultar el estado de Mendeley.');
+        const st = await res.json();
+        if (st.vinculado) {
+          marcarMendeleyComoVinculado();
+        } else if (!st.oauth_configurado) {
+          mostrarBanner('Mendeley no está configurado todavía. Puedes adjuntar un archivo .bib como alternativa.', 'info');
+        }
+      } catch {
+        mostrarBanner('No se pudo verificar el estado de Mendeley. Puedes continuar con un archivo .bib.', 'info');
+      }
+    })();
+
+    function mostrarBanner(mensaje, tipo = 'info') {
+      const banner = document.getElementById('bannerNotificacion');
+      const caja = document.getElementById('bannerCaja');
+      const texto = document.getElementById('bannerTexto');
+
+      caja.className = 'p-3.5 rounded-xl border text-sm flex items-center justify-between';
+      if (tipo === 'error') {
+        caja.classList.add('bg-lapis-plum/10', 'border-lapis-plum', 'text-lapis-plum');
+      } else if (tipo === 'ok') {
+        caja.classList.add('bg-lapis-blue/10', 'border-lapis-blue', 'text-lapis-navy');
+      } else {
+        caja.classList.add('bg-lapis-cream', 'border-lapis-gray', 'text-lapis-navy');
+      }
+      texto.textContent = mensaje;
+      banner.classList.remove('hidden');
+    }
+
+    function cerrarBanner() {
+      document.getElementById('bannerNotificacion').classList.add('hidden');
+    }
+
+    function toggleArquitecturaModal() {
+      document.getElementById('modalArquitectura').classList.toggle('hidden');
+    }
+
+    function actualizarNombreArchivo() {
+      const input = document.getElementById('tesisFile');
+      if (input.files && input.files[0]) {
+        estadoGlobal.nombreArchivo = input.files[0].name;
+        document.getElementById('nombreArchivoTesis').textContent = `Archivo seleccionado: ${input.files[0].name}`;
+      }
+    }
+
+    function actualizarNombreBib() {
+      const input = document.getElementById('bibFile');
+      if (input.files && input.files[0]) {
+        document.getElementById('nombreArchivoBib').textContent = input.files[0].name;
+      }
+    }
+
+    function animarPipeline(pasoActivo) {
+      const badge = document.getElementById('badgeEstadoPipeline');
+      badge.textContent = pasoActivo === 5 ? 'Completado' : (pasoActivo === 0 ? 'En espera' : `Ejecutando Paso ${pasoActivo}/4`);
+      badge.className = pasoActivo === 5
+        ? 'text-xs font-mono px-2.5 py-1 rounded-full bg-lapis-blue text-white'
+        : (pasoActivo === 0
+          ? 'text-xs font-mono px-2.5 py-1 rounded-full bg-lapis-cream text-lapis-navy border border-lapis-gray'
+          : 'text-xs font-mono px-2.5 py-1 rounded-full bg-lapis-purple text-white');
+
+      for (let i = 1; i <= 4; i++) {
+        const nodo = document.getElementById(`stepNode${i}`);
+        nodo.classList.remove('agent-pulse', 'border-lapis-purple', 'bg-lapis-cream/30', 'border-lapis-blue', 'border-2', 'bg-lapis-cream/40', 'bg-lapis-cream/25');
+        if (pasoActivo > 0 && i < pasoActivo) {
+          nodo.classList.add('border-lapis-blue/60', 'bg-lapis-cream/25');
+        } else if (pasoActivo > 0 && i === pasoActivo) {
+          nodo.classList.add('agent-pulse', 'border-2', 'bg-lapis-cream/40');
+        }
+      }
+    }
+
+    function cambiarTab(tabId) {
+      ['tabReferencias', 'tabMatriz', 'tabAgentes'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+        const btn = document.getElementById(`btn-${id}`);
+        btn.classList.remove('tab-active');
+        btn.classList.add('tab-inactive');
+      });
+      document.getElementById(tabId).classList.remove('hidden');
+      const btnActivo = document.getElementById(`btn-${tabId}`);
+      btnActivo.classList.remove('tab-inactive');
+      btnActivo.classList.add('tab-active');
+    }
+
+    function badgeEstadoRef(estado, icono) {
+      const map = {
+        correcta: 'bg-lapis-blue/10 text-lapis-blue border border-lapis-blue/30',
+        error_apa: 'bg-lapis-purple/10 text-lapis-purple border border-lapis-purple/30',
+        error_datos: 'bg-amber-100 text-amber-900 border border-amber-300',
+        inexistente: 'bg-lapis-plum/15 text-lapis-plum border border-lapis-plum/40',
+        no_verificable: 'bg-slate-100 text-slate-700 border border-slate-300'
+      };
+      const etiquetas = {
+        correcta: 'Verificada',
+        error_apa: 'Formato APA',
+        error_datos: 'Dato erróneo',
+        inexistente: 'No encontrada',
+        no_verificable: 'No verificable'
+      };
+      return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${map[estado] || ''}">
+        <span>${icono || ''}</span>
+        <span>${etiquetas[estado] || estado}</span>
+      </span>`;
+    }
+
+    function filtrarReferencias(filtro) {
+      estadoGlobal.filtroActual = filtro;
+      document.querySelectorAll('.filtro-btn').forEach(btn => {
+        if (btn.dataset.filtro === filtro) {
+          btn.className = 'filtro-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-lapis-navy text-white';
+        } else {
+          btn.className = 'filtro-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-lapis-navy hover:bg-lapis-cream/60';
+        }
+      });
+      renderizarTablaReferencias();
+    }
+
+    function renderizarTablaReferencias() {
+      if (!estadoGlobal.resultado) return;
+      const refs = estadoGlobal.resultado.referencias || [];
+      const filtradas = refs.filter(r => {
+        if (estadoGlobal.filtroActual === 'correcta') return r.estado === 'correcta';
+        if (estadoGlobal.filtroActual === 'problemas') return r.estado !== 'correcta';
+        return true;
+      });
+
+      const tbody = document.getElementById('cuerpoTablaRefs');
+      if (!filtradas.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-sm text-slate-500">No hay referencias en esta categoría.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtradas.map(r => `
+        <tr class="hover:bg-lapis-cream/25 transition align-top">
+          <td class="py-3.5 px-4 font-mono text-xs font-semibold text-lapis-navy whitespace-nowrap">${r.id}</td>
+          <td class="py-3.5 px-4 whitespace-nowrap">${badgeEstadoRef(r.estado, r.icono)}</td>
+          <td class="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">${r.biblioteca}</td>
+          <td class="py-3.5 px-4 text-xs sm:text-sm text-slate-800">
+            ${r.titulo ? `<div class="font-medium text-lapis-navy mb-0.5">${r.titulo}</div>` : ''}
+            <div class="text-slate-600">${r.hallazgos === '—' ? 'Cumple formato APA 7 y metadatos verificados.' : r.hallazgos}</div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderizarTodo(data) {
+      estadoGlobal.resultado = data;
+
+      document.getElementById('metaArchivo').textContent = estadoGlobal.nombreArchivo;
+      document.getElementById('metaBiblioteca').textContent = data.fuente_biblioteca || 'Sin archivo .bib';
+      document.getElementById('metaTiempo').textContent = data.tiempo_total_s ?? '0.0';
+      document.getElementById('metaCobertura').textContent = data.metricas?.cobertura_agente || '0/0';
+      document.getElementById('metaTools').textContent = data.controles_calidad?.llamadas_herramientas ?? (data.traza_agente?.length || 0);
+
+      document.getElementById('kpiTotalRefs').textContent = data.metricas?.total_referencias ?? 0;
+      document.getElementById('kpiCorrectas').textContent = data.metricas?.correctas ?? 0;
+      document.getElementById('kpiErroresApa').textContent = data.metricas?.errores_apa_o_datos ?? 0;
+      document.getElementById('kpiInexistentes').textContent = data.metricas?.inexistentes ?? 0;
+      document.getElementById('kpiCitasTexto').textContent = data.metricas?.citas_con_problema ?? 0;
+      document.getElementById('kpiMatriz').textContent = data.metricas?.incoherencias_matriz ?? 0;
+
+      document.getElementById('badgeTabRefs').textContent = data.metricas?.total_referencias ?? 0;
+      document.getElementById('badgeTabMatriz').textContent = data.metricas?.incoherencias_matriz ?? 0;
+      document.getElementById('badgeTabTraza').textContent = data.traza_agente?.length ?? 0;
+      document.getElementById('badgeCoberturaTab').textContent = `Cobertura: ${data.metricas?.cobertura_agente || '0/0'}`;
+
+      document.getElementById('textoResumenIa').textContent = data.resumen_ia || '';
+
+      renderizarTablaReferencias();
+      const contCitas = document.getElementById('contenedorCitasTexto');
+      const citas = data.citas_en_texto || [];
+      if (!citas.length) {
+        contCitas.innerHTML = `<div class="col-span-2 p-3.5 rounded-xl bg-lapis-blue/5 border border-lapis-blue/20 text-xs text-lapis-navy">
+          ✓ Todas las citas parentéticas del cuerpo coinciden con la lista de referencias.
+        </div>`;
+      } else {
+        contCitas.innerHTML = citas.map(c => `
+          <div class="p-3.5 rounded-xl bg-lapis-cream/55 border border-lapis-gray flex items-start justify-between gap-3">
+            <div>
+              <span class="font-mono text-xs font-bold text-lapis-plum">${c.cita}</span>
+              <p class="text-xs text-slate-700 mt-1">
+                ${c.estado === 'falta_en_referencias'
+                  ? 'Citada en el texto, pero <strong>ausente en la sección Referencias</strong>.'
+                  : 'Incluida en Referencias, pero <strong>nunca citada en el texto</strong>.'}
+              </p>
+            </div>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-white border border-lapis-gray text-lapis-navy shrink-0">
+              bib: ${c.biblioteca}
+            </span>
+          </div>
+        `).join('');
+      }
+
+      const contMatriz = document.getElementById('contenedorMatrizHallazgos');
+      const hallazgos = data.matriz_hallazgos || [];
+      if (!hallazgos.length) {
+        contMatriz.innerHTML = `<div class="p-4 rounded-xl bg-lapis-blue/5 border border-lapis-blue/20 text-sm text-lapis-navy">
+          ✓ No se detectaron incoherencias metodológicas entre objetivos, hipótesis y dimensiones.
+        </div>`;
+      } else {
+        contMatriz.innerHTML = hallazgos.map(h => `
+          <div class="p-5 rounded-xl border border-lapis-plum/30 bg-white shadow-sm space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-md bg-lapis-plum text-white font-mono text-xs font-bold">${h.id}</span>
+                <span class="font-semibold text-lapis-navy text-sm">${h.problema}</span>
+              </div>
+              <span class="text-[11px] font-mono text-lapis-purple">
+                ${h.origen === 'linea_base' ? 'Señal determinista · validar' : 'Detectado por FunctionAgent'}
+              </span>
+            </div>
+            <div class="text-xs text-slate-600 bg-lapis-paper p-3 rounded-lg border border-lapis-gray/70">
+              <strong class="text-lapis-navy">${h.origen === 'linea_base' ? 'Nota:' : 'Evidencia de herramienta:'}</strong> ${h.evidencia}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('tiempoWorkflowBadge').textContent = `${data.controles_calidad?.tiempo_citas_s ?? 0} s`;
+      document.getElementById('tiempoAgenteBadge').textContent = `${data.controles_calidad?.tiempo_agente_s ?? 0} s`;
+
+      const timeline = document.getElementById('timelineTraza');
+      const traza = data.traza_agente || [];
+      timeline.innerHTML = traza.length ? traza.map((t, idx) => `
+        <div class="p-3.5 rounded-xl border border-lapis-gray bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-lapis-navy text-white">#${idx + 1} · ${t.t_s}s</span>
+              <code class="text-xs font-bold text-lapis-purple">${t.herramienta}(${JSON.stringify(t.argumentos)})</code>
+            </div>
+            <p class="text-xs font-mono text-slate-600 pl-1 break-all">${t.resultado}</p>
+          </div>
+        </div>
+      `).join('') : `<p class="text-xs text-slate-500">Sin llamadas registradas en esta ejecución.</p>`;
+
+      const gridPermisos = document.getElementById('gridPermisos');
+      const permisos = data.controles_calidad?.inventario_permisos || [];
+      gridPermisos.innerHTML = permisos.map(p => `
+        <div class="p-2.5 rounded-lg bg-white/10 border border-white/15">
+          <div class="font-mono font-semibold text-lapis-cream">${p.herramienta}</div>
+          <div class="text-[11px] text-white/75 mt-0.5">${p.accion} · ${p.alcance}</div>
+        </div>
+      `).join('');
+
+      animarPipeline(5);
+      document.getElementById('workspaceResultados').classList.remove('hidden');
+      document.getElementById('workspaceResultados').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    document.getElementById('formAuditoria').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      cerrarBanner();
+
+      const fileInput = document.getElementById('tesisFile');
+      if (!fileInput.files || !fileInput.files[0]) {
+        mostrarBanner('Por favor selecciona un archivo de tesis (.pdf, .docx, .md o .txt).', 'error');
+        return;
+      }
+
+      document.getElementById('panelProgreso').classList.remove('hidden');
+      document.getElementById('workspaceResultados').classList.add('hidden');
+      document.getElementById('btnAnalizar').disabled = true;
+
+      animarPipeline(1);
+      const t1 = setTimeout(() => { animarPipeline(2); document.getElementById('barraProgreso').style.width = '55%'; }, 900);
+      const t2 = setTimeout(() => { animarPipeline(3); document.getElementById('barraProgreso').style.width = '82%'; }, 2200);
+
+      try {
+        const formData = new FormData();
+        formData.append('tesis_file', fileInput.files[0]);
+        const bibInput = document.getElementById('bibFile');
+        if (bibInput.files && bibInput.files[0]) {
+          formData.append('bib_file', bibInput.files[0]);
+        }
+        formData.append('session_id', sessionId);
+
+        const resp = await fetch('/api/revisar', { method: 'POST', body: formData });
+        const responseText = await resp.text();
+        let data;
+        try {
+          data = responseText ? JSON.parse(responseText) : {};
+        } catch {
+          throw new Error(
+            resp.ok
+              ? 'El backend devolvió una respuesta inválida.'
+              : `El backend respondió con HTTP ${resp.status} sin un detalle legible.`
+          );
+        }
+        if (!resp.ok) throw new Error(data.detail || 'Error procesando el documento.');
+
+        renderizarTodo(data);
+        const limitaciones = data.controles_calidad?.limitaciones_formato || [];
+        if (data.fuente_biblioteca?.includes('Mendeley no disponible')) {
+          mostrarBanner(`Auditoría completada. ${data.fuente_biblioteca}`, 'info');
+        } else if (limitaciones.length) {
+          mostrarBanner(`Auditoría completada. ${limitaciones.join(' ')}`, 'info');
+        } else {
+          mostrarBanner('Auditoría completada exitosamente. Revisa las observaciones por pestaña.', 'ok');
+        }
+      } catch (err) {
+        mostrarBanner(
+          `No se pudo completar la revisión (${err.message}). Puedes usar el botón "Ver Demo" arriba para explorar la interfaz.`,
+          'error'
+        );
+        animarPipeline(0);
+      } finally {
+        clearTimeout(t1);
+        clearTimeout(t2);
+        document.getElementById('panelProgreso').classList.add('hidden');
+        document.getElementById('btnAnalizar').disabled = false;
+      }
+    });
+
+    function cargarDemoInteractiva() {
+      cerrarBanner();
+      estadoGlobal.nombreArchivo = 'tesis_calculo_tutor_llm.pdf';
+      const demoData = {
+        tiempo_total_s: 6.4,
+        fuente_biblioteca: 'Mendeley Vinculado (5 documentos)',
+        resumen_ia: 'Tu borrador presenta una estructura sólida y 2 referencias verificadas correctamente en OpenAlex (Brown et al., 2020; Vaswani et al., 2017). Sin embargo, debes corregir 4 puntos clave antes de entregar a tu asesor: (1) Devlin et al. figura con año 2015 cuando la publicación oficial de BERT es de 2019; (2) Quispe Mamani & Huamán Torres (2024) tiene un DOI inválido (10.99999/...) y no existe en bases académicas; (3) la cita (Lewis et al., 2020) aparece en el cuerpo pero falta en la lista de Referencias (aunque sí está guardada en tu Mendeley); y (4) en la Matriz de Consistencia, el objetivo OE2 (satisfacción), la hipótesis HE2 (deserción) y la dimensión VD.D2 (nota examen final) están desconectados entre sí.',
+        metricas: {
+          total_referencias: 5,
+          correctas: 2,
+          errores_apa_o_datos: 2,
+          inexistentes: 1,
+          citas_con_problema: 1,
+          incoherencias_matriz: 3,
+          cobertura_agente: '6/6'
+        },
+        referencias: [
+          {
+            id: 'brown2020',
+            titulo: 'Language models are few-shot learners',
+            estado: 'correcta',
+            icono: '✓',
+            biblioteca: 'guardada',
+            hallazgos: '—'
+          },
+          {
+            id: 'devlin2015',
+            titulo: 'BERT: Pre-training of deep bidirectional transformers for language understanding',
+            estado: 'error_datos',
+            icono: '⚠',
+            biblioteca: 'discrepancia_metadatos',
+            hallazgos: 'Año incorrecto: la tesis indica 2015, pero OpenAlex y tu biblioteca Mendeley registran 2019. Sugerencia: cambiar a Devlin et al. (2019).'
+          },
+          {
+            id: 'quispe2024',
+            titulo: 'Agentes conversacionales y rendimiento en matemáticas',
+            estado: 'inexistente',
+            icono: '✗',
+            biblioteca: 'no_guardada',
+            hallazgos: 'El DOI 10.99999/rped.2024.0312 no existe en Crossref y el título no aparece en OpenAlex. Sugerencia: reemplazar por una fuente verificada.'
+          },
+          {
+            id: 'russell2021',
+            titulo: 'Artificial Intelligence: A Modern Approach',
+            estado: 'error_apa',
+            icono: '⚠',
+            biblioteca: 'guardada',
+            hallazgos: 'Formato APA 7: los autores se separan con comas y "&" (no punto y coma), el año debe ir entre paréntesis (2021) y el título del libro en cursiva.'
+          },
+          {
+            id: 'vaswani2017',
+            titulo: 'Attention is all you need',
+            estado: 'correcta',
+            icono: '✓',
+            biblioteca: 'guardada',
+            hallazgos: '—'
+          }
+        ],
+        citas_en_texto: [
+          {
+            cita: '(Lewis et al., 2020)',
+            estado: 'falta_en_referencias',
+            biblioteca: 'guardada_no_listada'
+          }
+        ],
+        matriz_hallazgos: [
+          {
+            id: 'OE2',
+            problema: 'Objetivo específico sin dimensión asociada en VD ni hipótesis específica.',
+            evidencia: "terminos_huerfanos('OE2') detectó ['satis'] ausente en las dimensiones de rendimiento académico (nota parcial, nota final)."
+          },
+          {
+            id: 'HE2',
+            problema: 'Hipótesis específica desconectada de OE2 y de la variable dependiente (0% de solapamiento).',
+            evidencia: "comparar('OE2', 'HE2') devolvió solapamiento 0%; HE2 evalúa 'tasa de deserción' mientras OE2 mide 'satisfacción'."
+          },
+          {
+            id: 'VD.D2',
+            problema: 'Dimensión declarada en la variable dependiente pero no evaluada por ningún OE ni HE.',
+            evidencia: "terminos_huerfanos('VD.D2') detectó que 'final' (nota del examen final) no aparece en ningún objetivo o hipótesis específica."
+          }
+        ],
+        controles_calidad: {
+          cobertura: '6/6',
+          tiempo_citas_s: 2.1,
+          tiempo_agente_s: 4.3,
+          llamadas_herramientas: 6,
+          inventario_permisos: [
+            { herramienta: 'buscar_openalex', accion: 'lectura', alcance: 'API pública' },
+            { herramienta: 'verificar_doi', accion: 'lectura', alcance: 'API pública' },
+            { herramienta: 'ver_matriz', accion: 'lectura', alcance: 'memoria local' },
+            { herramienta: 'registrar_hallazgo', accion: 'escritura', alcance: 'lista local' }
+          ]
+        },
+        traza_agente: [
+          { t_s: 0.4, herramienta: 'ver_matriz', argumentos: {}, resultado: "{'PG': '¿En qué medida...', 'OE1': '...', 'OE2': '...', 'HE1': '...', 'HE2': '...', 'VD.D1': 'nota del examen parcial', 'VD.D2': 'nota del examen final'}" },
+          { t_s: 1.1, herramienta: 'terminos_huerfanos', argumentos: { id_elemento: 'OE2' }, resultado: "{'id': 'OE2', 'terminos_huerfanos': ['satis']}" },
+          { t_s: 1.8, herramienta: 'terminos_huerfanos', argumentos: { id_elemento: 'HE2' }, resultado: "{'id': 'HE2', 'terminos_huerfanos': ['deser', 'tasa']}" },
+          { t_s: 2.5, herramienta: 'comparar', argumentos: { id_a: 'OE2', id_b: 'HE2' }, resultado: "{'compartidos': [], 'solapamiento_%': 0}" },
+          { t_s: 3.2, herramienta: 'terminos_huerfanos', argumentos: { id_elemento: 'VD.D2' }, resultado: "{'id': 'VD.D2', 'terminos_huerfanos': ['final']}" },
+          { t_s: 3.9, herramienta: 'registrar_hallazgo', argumentos: { id_elemento: 'OE2', problema: 'Objetivo sin dimensión en VD' }, resultado: 'Hallazgo registrado para OE2. Total: 1.' }
+        ],
+        informe_markdown: '# Informe de Revisión de Tesis\n\nGenerado en modo demostración.'
+      };
+
+      renderizarTodo(demoData);
+      mostrarBanner('Mostrando resultados de demostración interactiva. Puedes explorar las 3 pestañas y descargar el informe.', 'ok');
+    }
+
+    function descargarInformeMd() {
+      if (!estadoGlobal.resultado) return;
+      const blob = new Blob([estadoGlobal.resultado.informe_markdown || ''], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'informe_auditoria_tesis.md';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function descargarTrazaJson() {
+      if (!estadoGlobal.resultado) return;
+      const blob = new Blob([JSON.stringify(estadoGlobal.resultado.traza_agente || [], null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'traza_agentes.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
